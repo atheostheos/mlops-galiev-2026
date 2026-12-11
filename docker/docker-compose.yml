@@ -64,6 +64,28 @@ services:
           cpus: "1.0"
           memory: 512M
 
+  prometheus:
+    profiles: ["full"]
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      - api
+
+  grafana:
+    profiles: ["full"]
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
   postgres:
     profiles: ["full"]
     image: postgres:16-alpine
@@ -108,6 +130,7 @@ services:
           memory: 256M
 
   minio-init:
+    profiles: ["full"]
     image: bitnamilegacy/minio-client:latest  # minio/mc ушёл с Docker Hub, у Chainguard mc закрыт логином
     depends_on:
       minio:
