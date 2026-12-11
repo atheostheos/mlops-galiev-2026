@@ -24,7 +24,7 @@ class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     model_version: str
-    model_loaded_at: str
+    model_loaded_at: str | None
 
 
 class Customer(BaseModel):
