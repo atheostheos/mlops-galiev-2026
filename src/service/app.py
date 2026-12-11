@@ -1,7 +1,9 @@
+import time
 from contextlib import asynccontextmanager
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 from src.config import feature_columns, load_params
 from src.logging_setup import setup_logging
@@ -16,6 +18,21 @@ from src.service.schemas import (
     Prediction,
 )
 
+REQUESTS = Counter("prediction_requests_total", "Число запросов предсказания", ["endpoint", "status"])
+LATENCY = Histogram(
+    "prediction_latency_seconds",
+    "Время обработки запроса",
+    ["endpoint"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1.0, 2.5),
+)
+PROBA = Histogram(
+    "prediction_probability",
+    "Распределение предсказанных вероятностей",
+    buckets=[i / 10 for i in range(11)],
+)
+MODEL_LOADED = Gauge("model_loaded", "1 — модель загружена, 0 — нет")
+
+
 log = setup_logging()
 
 
@@ -25,8 +42,10 @@ async def lifespan(app: FastAPI):
     # каждый запрос будет идти секундами.
     try:
         holder.load()
+        MODEL_LOADED.set(1)
     except Exception as exc:
         log.error("не удалось загрузить модель: %s", exc)
+        MODEL_LOADED.set(0)
     yield
 
 
@@ -36,6 +55,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(RequestIDMiddleware)
+
+
+@app.middleware("http")
+async def access_log(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    log.info(
+        "%s %s -> %s за %.1f мс",
+        request.method,
+        request.url.path,
+        response.status_code,
+        (time.perf_counter() - start) * 1000,
+    )
+    return response
 
 
 @app.get("/health", response_model=HealthResponse, tags=["service"])
@@ -51,42 +84,74 @@ def health() -> HealthResponse:
 
 @app.post("/predict", response_model=Prediction, tags=["inference"])
 def predict(customer: Customer) -> Prediction:
-    params = load_params()
-    threshold = params["evaluate"]["threshold"]
-    if not holder.loaded:
-        raise HTTPException(status_code=503, detail="Модель не загружена")
+    start = time.perf_counter()
+    try:
+        params = load_params()
+        threshold = params["evaluate"]["threshold"]
+        if not holder.loaded:
+            raise HTTPException(status_code=503, detail="Модель не загружена")
 
-    df = pd.DataFrame([customer.model_dump()])[feature_columns(params)]
-    proba = float(holder.model.predict_proba(df)[0, 1])
-    return Prediction(
-        churn_probability=round(proba, 6),
-        churn=int(proba >= threshold),
-        threshold=threshold,
-        model_version=holder.version,
-    )
+        df = pd.DataFrame([customer.model_dump()])[feature_columns(params)]
+        proba = float(holder.model.predict_proba(df)[0, 1])
+
+        PROBA.observe(proba)
+
+        result = Prediction(
+            churn_probability=round(proba, 6),
+            churn=int(proba >= threshold),
+            threshold=threshold,
+            model_version=holder.version,
+        )
+
+        REQUESTS.labels("predict", "ok").inc()
+        return result
+    except Exception:
+        REQUESTS.labels("predict", "error").inc()
+        raise
+    finally:
+        LATENCY.labels("predict").observe(time.perf_counter() - start)
 
 
 @app.post("/predict/batch", response_model=BatchPrediction, tags=["inference"])
 def predict_batch(customers: BatchRequest) -> BatchPrediction:
-    params = load_params()
-    threshold = params["evaluate"]["threshold"]
-    if not holder.loaded:
-        raise HTTPException(status_code=503, detail="Модель не загружена")
+    start = time.perf_counter()
+    try:
+        params = load_params()
+        threshold = params["evaluate"]["threshold"]
+        if not holder.loaded:
+            raise HTTPException(status_code=503, detail="Модель не загружена")
 
-    df = pd.DataFrame([c.model_dump() for c in customers.items])[feature_columns(params)]
-    probas = holder.model.predict_proba(df)[:, 1]
-    return BatchPrediction(
-        count=len(probas),
-        predictions=[
-            Prediction(
-                churn_probability=round(float(proba), 6),
-                churn=int(proba >= threshold),
-                threshold=threshold,
-                model_version=holder.version,
-            )
-            for proba in probas
-        ],
-    )
+        df = pd.DataFrame([c.model_dump() for c in customers.items])[feature_columns(params)]
+        probas = holder.model.predict_proba(df)[:, 1]
+
+        for proba in probas:
+            PROBA.observe(float(proba))
+
+        result = BatchPrediction(
+            count=len(probas),
+            predictions=[
+                Prediction(
+                    churn_probability=round(float(proba), 6),
+                    churn=int(proba >= threshold),
+                    threshold=threshold,
+                    model_version=holder.version,
+                )
+                for proba in probas
+            ],
+        )
+
+        REQUESTS.labels("batch_predict", "ok").inc()
+        return result
+    except Exception:
+        REQUESTS.labels("batch_predict", "error").inc()
+        raise
+    finally:
+        LATENCY.labels("batch_predict").observe(time.perf_counter() - start)
+
+
+@app.get("/metrics")
+def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.post("/explain", response_model=Explanation, tags=["inference"])
