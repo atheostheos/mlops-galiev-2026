@@ -45,6 +45,7 @@ def health() -> HealthResponse:
         status="ok" if holder.loaded else "degraded",
         model_loaded=holder.loaded,
         model_version=holder.version,
+        model_loaded_at=holder.model_loaded_at,
     )
 
 
@@ -117,4 +118,5 @@ def reload_model() -> HealthResponse:
         status="ok",
         model_loaded=holder.loaded,
         model_version=holder.version,
+        model_loaded_at=holder.model_loaded_at,
     )
