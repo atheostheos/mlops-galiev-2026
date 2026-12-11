@@ -15,6 +15,7 @@ class HealthResponse(BaseModel):
                     "status": "ok",
                     "model_loaded": True,
                     "model_version": "registry:churn-classifier@champion",
+                    "model_loaded_at": "2026-12-11T08:48:27.157518+00:00",
                 }
             ]
         }
@@ -23,6 +24,7 @@ class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     model_version: str
+    model_loaded_at: str
 
 
 class Customer(BaseModel):

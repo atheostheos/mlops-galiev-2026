@@ -19,10 +19,14 @@ class ModelHolder:
         self.model = None
         self.meta = None
         self.version = "not-loaded"
+        self.model_loaded_at = None
 
     @property
     def loaded(self) -> bool:
         return self.model is not None
+
+    def _mark_load_time(self) -> None:
+        self.model_loaded_at = datetime.now(timezone.utc).isoformat()
 
     @property
     def version_info(self) -> dict | None:
@@ -85,6 +89,7 @@ class ModelHolder:
             self.model = mlflow.sklearn.load_model(model_uri)
             self.version = f"registry:{name}@{alias}"
             self.meta = self._registry_meta(MlflowClient(), name, alias)
+            self._mark_load_time()
             return True
         except RuntimeError as exc:
             raise RuntimeError("Ошибка валидации сигнатуры") from exc
@@ -137,6 +142,7 @@ class ModelHolder:
 
         self.meta = self._local_meta(meta_path)
         self.version = f"local:{self.meta['git_sha']}"
+        self._mark_load_time()
 
 
 holder = ModelHolder()
