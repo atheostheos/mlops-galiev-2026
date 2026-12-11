@@ -81,14 +81,8 @@ jobs:
           format: spdx-json
           output-file: sbom.spdx.json
 
-      - name: Приложить SBOM как артефакт
+      - name: Приложить SBOM к релизу
         uses: actions/upload-artifact@v4
         with:
           name: sbom
           path: sbom.spdx.json
-
-      - name: Приложить SBOM к релизу
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: gh release upload "$TAG" sbom.spdx.json --clobber
