@@ -26,6 +26,10 @@ train:           ## Обучить модель
 eval:            ## Оценить модель на test и проверить порог качества
 	$(PY) -m src.evaluate
 
+drift:           ## Отчёт о дрейфе
+	$(PY) -m src.data.generate --drift --out data/raw/fresh.csv --n 5000
+	$(PY) -m src.monitoring.drift --current data/raw/fresh.csv
+
 pipeline:        ## Воспроизвести пайплайн
 	dvc repro
 

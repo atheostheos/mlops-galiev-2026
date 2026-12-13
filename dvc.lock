@@ -62,8 +62,8 @@ stages:
       size: 194
     - path: src/evaluate.py
       hash: md5
-      md5: 89305a57ef17dd072c0a2ebbc3d4b6af
-      size: 3159
+      md5: 6b4b1faa292c3fa9a571d2cf677b920a
+      size: 5109
     - path: src/features.py
       hash: md5
       md5: 1960f3f23ecfa459799c875994c3a7e3
@@ -110,12 +110,12 @@ stages:
       size: 5674
     - path: models/model_meta.json
       hash: md5
-      md5: 48e5bd62dbac6a01d92ec362a4e0dc02
-      size: 546
+      md5: 73d6b26012d4628e9256c80ddd4896c1
+      size: 545
     - path: reports/train_metrics.json
       hash: md5
-      md5: 6c1f9765045b7c98240d1e5dda9b5d0d
-      size: 97
+      md5: 4fc0922a6baf44cc93bc1a8aea7e180c
+      size: 96
   evaluate:
     cmd: python -m src.evaluate
     deps:
@@ -129,18 +129,19 @@ stages:
       size: 5674
     - path: src/evaluate.py
       hash: md5
-      md5: 89305a57ef17dd072c0a2ebbc3d4b6af
-      size: 3159
+      md5: 6b4b1faa292c3fa9a571d2cf677b920a
+      size: 5109
     params:
       params.yaml:
         evaluate:
           threshold: 0.245
           min_roc_auc: 0.75
+          min_roc_auc_segment: 0.7
     outs:
     - path: reports/eval_metrics.json
       hash: md5
-      md5: e78866f542e58b0b5334a625e60a550a
-      size: 95
+      md5: 91ca4f1789d677435715127eef2f0fa4
+      size: 988
     - path: reports/roc.json
       hash: md5
       md5: 6c040dcb8f42668bc9c299fa1783e786
