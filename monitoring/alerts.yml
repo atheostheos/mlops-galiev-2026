@@ -19,6 +19,24 @@ groups:
           summary: "Процесс жив, но модель не загружена"
           action: "Проверить доступность MLflow Registry и наличие models/model.joblib"
 
+      - alert: PredictionDistributionShift
+        expr: |
+          (
+            abs(
+              histogram_quantile(0.5, sum by (le) (rate(prediction_probability_bucket[10m])))
+              - histogram_quantile(0.5, sum by (le) (rate(prediction_probability_bucket[10m] offset 1d)))
+            ) > 0.1
+          )
+          and sum(increase(prediction_probability_count[10m])) >= 100
+          and sum(increase(prediction_probability_count[10m] offset 1d)) >= 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Медиана предсказаний заметно изменилась"
+          description: "Медиана за последние 10 минут отличается более чем на 0.1 от того же окна сутки назад. В обоих окнах не менее 100 предсказаний."
+          action: "Проверить дашборд prediction_probability, трафик и версию модели. Возможно, произошёл дрейф данных или модель была переобучена."
+
       - alert: HighLatencyP95
         expr: histogram_quantile(0.95, sum(rate(prediction_latency_seconds_bucket[5m])) by (le)) > 0.5
         for: 5m
